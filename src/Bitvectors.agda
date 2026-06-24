@@ -1,3 +1,5 @@
+module Bitvectors where
+
 open import Data.Nat
 open import Data.Unit using (⊤)
 open import Data.Empty using (⊥ ; ⊥-elim)
@@ -87,6 +89,33 @@ len : Bin → ℕ
 len End = 0
 len (One b) = 1 + len b
 len (Zero b) = 1 + len b
+
+len-bdecr : (b : Bin) → len b ≡ len (bdecr b)
+len-bdecr End = refl
+len-bdecr (One b) = refl
+len-bdecr (Zero b) = cong suc (len-bdecr b)
+
+-- sub : (b b' : Bin) → len b ≡ len b' → Bin
+-- sub End End H = End
+-- sub (One b) (One b') H = Zero (sub b b' (suc-injective H))
+-- sub (One b) (Zero b') H = One (sub b b' (suc-injective H))
+-- sub (Zero b) (One b') H = One (sub (bdecr b) b' (subst (len (bdecr b) ≡_) (suc-injective H) (sym (len-bdecr b))))
+-- sub (Zero b) (Zero b') H = Zero (sub b b' (suc-injective H))
+
+sub : (b b' : Bin) → Bin
+sub End End = End
+sub End (One b') = One (sub End b')
+sub End (Zero b') = Zero (sub End b')
+sub (One b) End = One (sub b End)
+sub (One b) (One b') = Zero (sub b b')
+sub (One b) (Zero b') = One (sub b b')
+sub (Zero b) End = Zero (sub b End)
+sub (Zero b) (One b') = One (sub (bdecr b) b')
+sub (Zero b) (Zero b') = Zero (sub b b')
+
+tail : (b : Bin) → ⦃ nz : NonZero (len b) ⦄ → Bin
+tail (One b) ⦃ nz ⦄ = b
+tail (Zero b) ⦃ nz ⦄ = b
 
 _++_ : (b b' : Bin) → Bin
 End ++ b' = b'
@@ -192,6 +221,32 @@ fromBin-bsucc≡-suc-fromBin {One b} =
   ≡⟨⟩
     suc (fromBin (One b))
   ∎
+
+
+
+--
+-- The accumulator of `fromBin` determines the value
+--
+
+helper-101' : {k l m n : ℕ} → k ≤ l → m ≤ n → k + m ≤ l + n
+helper-101' {zero} {l} {zero} {n} H G = z≤n
+helper-101' {zero} {l} {suc m} {n} H G = ≤-trans G (n≤m+n l n)
+helper-101' {suc k} {l} {zero} {n} H G rewrite n+0≡n k = ≤-trans H (n≤n+m n l)
+helper-101' {suc k} {suc l} {suc m} {suc n} (s≤s H) (s≤s G) rewrite +-suc k m rewrite +-suc l n = s<s (s<s (helper-101' {k} {l} {m} {n} H G))
+
+helper-101 : {m n : ℕ} {b : Bin} → (H : m ≤ n) → fromBin' m b ≤ fromBin' n b
+helper-101 {zero} {zero} {b} z≤n = n≤n (fromBin' zero b)
+helper-101 {zero} {suc n} {End} z≤n = z≤n
+helper-101 {zero} {suc n} {One b} z≤n with 2^n≡suc-m {suc n}
+... | n' , P rewrite P = s<s (≤-trans (helper-101 {1} {2+ n} {b} (s≤s z≤n)) (n≤m+n n' (fromBin' (2+ n) b)))
+helper-101 {zero} {suc n} {Zero b} z≤n = helper-101 {1} {2+ n} {b} (s≤s z≤n)
+helper-101 {suc m} {zero} {b} ()
+helper-101 {suc m} {suc n} {End} (s≤s H) = z≤n
+helper-101 {suc m} {suc n} {One b} (s≤s H) = helper-101' {2^ (suc m)} {2^ (suc n)} {fromBin' (2+ m) b} {fromBin' (2+ n) b} (pow2-≤ {suc m} {suc n} (s<s H)) (helper-101 {2+ m} {2+ n} {b} (s<s (s<s H)))
+helper-101 {suc m} {suc n} {Zero b} (s≤s H) = helper-101 {2+ m} {2+ n} {b} (s<s (s<s H))
+
+
+
 
 --
 -- The following lemmas cover that
@@ -306,11 +361,7 @@ toBin-suc≡bsucc-toBin {n} = toBin-suc≡bsucc-toBin' {n} {suc n} {n} {n≤n (s
 
 
 
-
-
-
-
-
+-- NonZero for binary numbers
 data NonZeroB : Bin → Set where
   here : {b : Bin} → NonZeroB (One b)
   there : {b : Bin} → NonZeroB b → NonZeroB (Zero b)
@@ -354,57 +405,66 @@ simpl-helper-2 (Zero b) b' H with simpl b
     absurd = λ ()
 
 -- ??
-simpl-Zero=NonZeroB-or-End : (b : Bin) → (simpl (Zero b) ≡ Zero (simpl b) × NonZeroB b) ⊎ simpl (Zero b) ≡ End
-simpl-Zero=NonZeroB-or-End End = inj₂ refl
-simpl-Zero=NonZeroB-or-End (One b) = inj₁ (refl , here)
-simpl-Zero=NonZeroB-or-End (Zero b) with simpl b in eq
-simpl-Zero=NonZeroB-or-End (Zero b) | End = inj₂ refl
-simpl-Zero=NonZeroB-or-End (Zero b) | One b' with simpl-helper-2 b b' eq
-simpl-Zero=NonZeroB-or-End (Zero b) | One b' | b'' , P rewrite P = inj₁ (refl , there here)
-simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' with simpl-Zero=NonZeroB-or-End b
-simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₁ x = inj₁ (refl , there (x .proj₂))
-simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₂ y rewrite eq = ⊥-elim (absurd y)
-  where
-    absurd : Zero (Zero b') ≡ End → ⊥
-    absurd ()
+-- simpl-Zero=NonZeroB-or-End : (b : Bin) → (simpl (Zero b) ≡ Zero (simpl b) × NonZeroB b) ⊎ simpl (Zero b) ≡ End
+-- simpl-Zero=NonZeroB-or-End End = inj₂ refl
+-- simpl-Zero=NonZeroB-or-End (One b) = inj₁ (refl , here)
+-- simpl-Zero=NonZeroB-or-End (Zero b) with simpl b in eq
+-- simpl-Zero=NonZeroB-or-End (Zero b) | End = inj₂ refl
+-- simpl-Zero=NonZeroB-or-End (Zero b) | One b' with simpl-helper-2 b b' eq
+-- simpl-Zero=NonZeroB-or-End (Zero b) | One b' | b'' , P rewrite P = inj₁ (refl , there here)
+-- simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' with simpl-Zero=NonZeroB-or-End b
+-- simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₁ x = inj₁ (refl , there (x .proj₂))
+-- simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₂ y rewrite eq = ⊥-elim (absurd y)
+--   where
+--     absurd : Zero (Zero b') ≡ End → ⊥
+--     absurd ()
 
 bdecr-bsucc : {b : Bin} → simpl (bdecr (bsucc b)) ≡ simpl b
 bdecr-bsucc {End} = refl
 bdecr-bsucc {One b} = cong One (bdecr-bsucc {b})
 bdecr-bsucc {Zero b} = refl
 
-NonZero/2 : (n : ℕ) → NonZero (2+ n) → NonZero (2+ n / 2)
-NonZero/2 zero H = record { nonZero = Data.Unit.tt }
-NonZero/2 (suc n) H rewrite divₕ-extractAcc 1 1 n 0 = record { nonZero = Data.Unit.tt }
+-- Performing integer division on any nat greater than 2 returns a number greater than 0.
+NonZero/2 : (n : ℕ) → NonZero (2+ n / 2)
+NonZero/2 n rewrite divₕ-extractAcc 1 1 n 1 = record { nonZero = Data.Unit.tt }
 
+
+
+
+
+--------------------------------------
+--------------------------------------
 toBin=simpl'-helper : {n m : ℕ} → m ≥ n → NonZero n → NonZeroB (toBin' n m)
 toBin=simpl'-helper {suc zero} {suc zero} H P = here
 toBin=simpl'-helper {2+ n} {suc zero} (s≤s ()) P
 toBin=simpl'-helper {suc zero} {2+ m} H P = here
 toBin=simpl'-helper {2+ n} {suc m} H P with 2+ n % 2
-... | zero = there (toBin=simpl'-helper {2+ n / 2} {m} (toBinFuel-preserved {suc n} {m} (s≤s⁻¹ H)) (NonZero/2 n P))
+... | zero = there (toBin=simpl'-helper {2+ n / 2} {m} (toBinFuel-preserved {suc n} {m} (s≤s⁻¹ H)) (NonZero/2 n))
 ... | suc n' = here
 
 toBin=simpl' : {n m m' : ℕ} → m ≥ n → m' ≥ n → toBin' n m ≡ simpl (toBin' n m')
 toBin=simpl' {zero} {m} {m'} H₁ H₂ = refl
 toBin=simpl' {suc zero} {suc m} {suc m'} H₁ H₂ = refl
 toBin=simpl' {2+ n} {suc m} {suc m'} H₁ H₂ with 2+ n % 2
-toBin=simpl' {2+ n} {suc m} {suc m'} H₁ H₂ | zero with toBin=simpl'-helper {2+ n / 2} {m} (toBinFuel-preserved (s≤s⁻¹ H₁)) (NonZero/2 n (record { nonZero = Data.Unit.tt }))
+toBin=simpl' {2+ n} {suc m} {suc m'} H₁ H₂ | zero with toBin=simpl'-helper {2+ n / 2} {m} (toBinFuel-preserved (s≤s⁻¹ H₁)) (NonZero/2 n)
 toBin=simpl' {2+ n} {suc m} {suc m'} H₁ H₂ | zero | w rewrite divₕ-extractAcc 1 1 n 1 rewrite toBin≡toBin' {suc (n / 2)} {m} {m'} (≤-trans (s≤s (m/n≤m n 2)) (s≤s⁻¹ H₁)) (≤-trans (s≤s (m/n≤m n 2)) (s≤s⁻¹ H₂)) rewrite NonZeroB⇒simpl-Zero-comm (toBin' (suc (n / 2)) m') (there w) =
   cong Zero (toBin=simpl' {suc (n / 2)} {m'} {m'} (≤-trans (s≤s (m/n≤m n 2)) (s≤s⁻¹ H₂)) (≤-trans (s≤s (m/n≤m n 2)) (s≤s⁻¹ H₂)))
 toBin=simpl' {2+ n} {suc m} {suc m'} H₁ H₂ | suc n' = cong One (toBin=simpl' {2+ n / 2} {m} {m'} (toBinFuel-preserved {suc n} {m} (s≤s⁻¹ H₁)) (toBinFuel-preserved {suc n} {m'} (s≤s⁻¹ H₂)))
 
+-- Converting a number to binary always returns a simplified Bin
 toBin=simpl : {n : ℕ} → toBin n ≡ simpl (toBin n)
 toBin=simpl {n} = toBin=simpl' {n} (n≤n n) (n≤n n)
 
 
 
 
-
-
+--------------------------------------
+--------------------------------------
 toBin-pred₀-helper : {n : ℕ} {b : Bin} → toBin n ≡ b → toBin n ≡ simpl b
 toBin-pred₀-helper {n} {b} H rewrite (sym H) = toBin=simpl {n}
 
+-- If converting a NonZero nat to binary returs a Bin starting with Zero,
+-- then converting the predecessor of that nat returns a Bin starting with One.
 toBin-pred₀ : (n : ℕ) → (b : Bin) → ⦃ _ : NonZero n ⦄ → toBin n ≡ Zero b → toBin (pred n) ≡ simpl (One (bdecr b))
 toBin-pred₀ (suc n) End H with toBin-pred₀-helper {suc n} {Zero End} H
 ... | w rewrite w = ⊥-elim (absurd H)
@@ -485,6 +545,9 @@ bsucc-credit End = 0
 bsucc-credit (One b) = 1 + bsucc-credit b
 bsucc-credit (Zero b) = bsucc-credit b
 
+bsucc-amortized-cost : {b b' : Bin} → (g : BSucc b b') → ℕ
+bsucc-amortized-cost {b} {b'} g = bsucc-cost g + bsucc-credit b' ∸ bsucc-credit b
+
 
 
 -- bsucc worst case
@@ -511,6 +574,8 @@ bdecr-credit End = 0
 bdecr-credit (One b) = bdecr-credit b
 bdecr-credit (Zero b) = 1 + bdecr-credit b
 
+bdecr-amortized-cost : {b b' : Bin} → BDecr b b' → ℕ
+bdecr-amortized-cost {b} {b'} g = bdecr-cost g + bdecr-credit b' ∸ bdecr-credit b
 
 
 
@@ -546,126 +611,126 @@ amortized-cost-const (bsucc-one {b} g) = begin
 -- Generalization of the amortized-cost equality. Any instance of
 -- FGraph for which the cost and credit functions are equal have
 -- the same amortized complexity.
-record FGraph (G : Bin → Bin → Set) : Set where
-  field
-    cost : {b b' : Bin} → G b b' → ℕ
-    credit : Bin → ℕ
+-- record FGraph (G : Bin → Bin → Set) : Set where
+--   field
+--     cost : {b b' : Bin} → G b b' → ℕ
+--     credit : Bin → ℕ
 
-amortized-cost : {b b' : Bin} {G : Bin → Bin → Set} {inst : FGraph G} → (g : G b b') → ℕ
-amortized-cost {b} {b'} {G} {inst} g = FGraph.cost inst g + FGraph.credit inst b' ∸ FGraph.credit inst b
+-- amortized-cost : {b b' : Bin} {G : Bin → Bin → Set} {inst : FGraph G} → (g : G b b') → ℕ
+-- amortized-cost {b} {b'} {G} {inst} g = FGraph.cost inst g + FGraph.credit inst b' ∸ FGraph.credit inst b
 
-instance
-  bsuccFGraph : FGraph BSucc
+-- instance
+--   bsuccFGraph : FGraph BSucc
 
-  bsuccFGraph .FGraph.cost bsucc-end = 1
-  bsuccFGraph .FGraph.cost bsucc-zero = 1
-  bsuccFGraph .FGraph.cost (bsucc-one g) = 1 + FGraph.cost bsuccFGraph g
+--   bsuccFGraph .FGraph.cost bsucc-end = 1
+--   bsuccFGraph .FGraph.cost bsucc-zero = 1
+--   bsuccFGraph .FGraph.cost (bsucc-one g) = 1 + FGraph.cost bsuccFGraph g
 
-  bsuccFGraph .FGraph.credit End = 0
-  bsuccFGraph .FGraph.credit (One b) = 1 + FGraph.credit bsuccFGraph b
-  bsuccFGraph .FGraph.credit (Zero b) = FGraph.credit bsuccFGraph b
+--   bsuccFGraph .FGraph.credit End = 0
+--   bsuccFGraph .FGraph.credit (One b) = 1 + FGraph.credit bsuccFGraph b
+--   bsuccFGraph .FGraph.credit (Zero b) = FGraph.credit bsuccFGraph b
 
-bsucc-amortized-cost-bound   : {b b' : Bin} → (g : BSucc b b') → amortized-cost {b} {b'} {BSucc} {bsuccFGraph} g ≡ 2
-bsucc-amortized-cost-bound {b} {b'} bsucc-end = refl
-bsucc-amortized-cost-bound {b} {b'} bsucc-zero = begin
-    amortized-cost {b} {b'} {BSucc} {bsuccFGraph} bsucc-zero
-  ≡⟨⟩
-    2 + FGraph.credit bsuccFGraph b ∸ FGraph.credit bsuccFGraph b
-  ≡⟨ +-∸-assoc 2 {FGraph.credit bsuccFGraph b} {FGraph.credit bsuccFGraph b} (≡⇒≤ refl) ⟩
-    2 + (FGraph.credit bsuccFGraph b ∸ FGraph.credit bsuccFGraph b)
-  ≡⟨ cong (λ z → 2 + z) (n∸n≡0 (FGraph.credit bsuccFGraph b)) ⟩
-    2
-  ∎
-bsucc-amortized-cost-bound (bsucc-one {b} g) = begin
-    amortized-cost {One b} {Zero (bsucc b)} {BSucc} {bsuccFGraph} (bsucc-one g)
-  ≡⟨⟩
-    FGraph.cost bsuccFGraph g + FGraph.credit bsuccFGraph (bsucc b) ∸ FGraph.credit bsuccFGraph b
-  ≡⟨ bsucc-amortized-cost-bound g ⟩
-    2
-  ∎
+-- bsucc-amortized-cost-bound   : {b b' : Bin} → (g : BSucc b b') → amortized-cost {b} {b'} {BSucc} {bsuccFGraph} g ≡ 2
+-- bsucc-amortized-cost-bound {b} {b'} bsucc-end = refl
+-- bsucc-amortized-cost-bound {b} {b'} bsucc-zero = begin
+--     amortized-cost {b} {b'} {BSucc} {bsuccFGraph} bsucc-zero
+--   ≡⟨⟩
+--     2 + FGraph.credit bsuccFGraph b ∸ FGraph.credit bsuccFGraph b
+--   ≡⟨ +-∸-assoc 2 {FGraph.credit bsuccFGraph b} {FGraph.credit bsuccFGraph b} (≡⇒≤ refl) ⟩
+--     2 + (FGraph.credit bsuccFGraph b ∸ FGraph.credit bsuccFGraph b)
+--   ≡⟨ cong (λ z → 2 + z) (n∸n≡0 (FGraph.credit bsuccFGraph b)) ⟩
+--     2
+--   ∎
+-- bsucc-amortized-cost-bound (bsucc-one {b} g) = begin
+--     amortized-cost {One b} {Zero (bsucc b)} {BSucc} {bsuccFGraph} (bsucc-one g)
+--   ≡⟨⟩
+--     FGraph.cost bsuccFGraph g + FGraph.credit bsuccFGraph (bsucc b) ∸ FGraph.credit bsuccFGraph b
+--   ≡⟨ bsucc-amortized-cost-bound g ⟩
+--     2
+--   ∎
 
-instance
-  bdecrFGraph : FGraph BDecr
+-- instance
+--   bdecrFGraph : FGraph BDecr
   
-  bdecrFGraph .FGraph.cost bdecr-end = 1
-  bdecrFGraph .FGraph.cost (bdecr-zero g) = 1 + FGraph.cost bdecrFGraph g
-  bdecrFGraph .FGraph.cost bdecr-one = 1
+--   bdecrFGraph .FGraph.cost bdecr-end = 1
+--   bdecrFGraph .FGraph.cost (bdecr-zero g) = 1 + FGraph.cost bdecrFGraph g
+--   bdecrFGraph .FGraph.cost bdecr-one = 1
   
-  bdecrFGraph .FGraph.credit End = 0
-  bdecrFGraph .FGraph.credit (One b) = FGraph.credit bdecrFGraph b
-  bdecrFGraph .FGraph.credit (Zero b) = 1 + FGraph.credit bdecrFGraph b
+--   bdecrFGraph .FGraph.credit End = 0
+--   bdecrFGraph .FGraph.credit (One b) = FGraph.credit bdecrFGraph b
+--   bdecrFGraph .FGraph.credit (Zero b) = 1 + FGraph.credit bdecrFGraph b
 
-bdecr-amortized-cost-bound : {b b' : Bin} → (g : BDecr b b') → amortized-cost {b} {b'} {BDecr} {bdecrFGraph} g ≤ 2
-bdecr-amortized-cost-bound bdecr-end = s≤s z≤n
-bdecr-amortized-cost-bound (bdecr-zero g) = bdecr-amortized-cost-bound g
-bdecr-amortized-cost-bound {b} bdecr-one = ≡⇒≤ (
-  begin
-    amortized-cost {One b} {Zero b} {BDecr} {bdecrFGraph} bdecr-one
-  ≡⟨⟩
-    2 + FGraph.credit bdecrFGraph b ∸ FGraph.credit bdecrFGraph b
-  ≡⟨ +-∸-assoc 2 {FGraph.credit bdecrFGraph b} {FGraph.credit bdecrFGraph b} (≡⇒≤ refl) ⟩
-    2 + (FGraph.credit bdecrFGraph b ∸ FGraph.credit bdecrFGraph b)
-  ≡⟨ cong (λ z → 2 + z) (n∸n≡0 (FGraph.credit bdecrFGraph b)) ⟩
-    2
-  ∎)
+-- bdecr-amortized-cost-bound : {b b' : Bin} → (g : BDecr b b') → amortized-cost {b} {b'} {BDecr} {bdecrFGraph} g ≤ 2
+-- bdecr-amortized-cost-bound bdecr-end = s≤s z≤n
+-- bdecr-amortized-cost-bound (bdecr-zero g) = bdecr-amortized-cost-bound g
+-- bdecr-amortized-cost-bound {b} bdecr-one = ≡⇒≤ (
+--   begin
+--     amortized-cost {One b} {Zero b} {BDecr} {bdecrFGraph} bdecr-one
+--   ≡⟨⟩
+--     2 + FGraph.credit bdecrFGraph b ∸ FGraph.credit bdecrFGraph b
+--   ≡⟨ +-∸-assoc 2 {FGraph.credit bdecrFGraph b} {FGraph.credit bdecrFGraph b} (≡⇒≤ refl) ⟩
+--     2 + (FGraph.credit bdecrFGraph b ∸ FGraph.credit bdecrFGraph b)
+--   ≡⟨ cong (λ z → 2 + z) (n∸n≡0 (FGraph.credit bdecrFGraph b)) ⟩
+--     2
+--   ∎)
 
 
 
 
 -- A different approach, not worked out yet
-record FunGraph {A B : Set} {f : A → B} (G : A → B → Set) : Set where
-  field
-    cost : {a : A} {b : B} → G a b → ℕ
-    credit₁ : A → ℕ
-    credit₂ : B → ℕ
-    correct : {a : A} {b : B} → G a b → f a ≡ b
+-- record FunGraph {A B : Set} {f : A → B} (G : A → B → Set) : Set where
+--   field
+--     cost : {a : A} {b : B} → G a b → ℕ
+--     credit₁ : A → ℕ
+--     credit₂ : B → ℕ
+--     correct : {a : A} {b : B} → G a b → f a ≡ b
 
-amortized-cost-FunGraph : {A B : Set} {f : A → B} {G : A → B → Set} ⦃ inst : FunGraph {A} {B} {f} G ⦄ → (a : A) → (b : B) → (g : G a b) → ℕ
-amortized-cost-FunGraph ⦃ inst ⦄ a b g = FunGraph.cost inst g + FunGraph.credit₂ inst b ∸ FunGraph.credit₁ inst a
+-- amortized-cost-FunGraph : {A B : Set} {f : A → B} {G : A → B → Set} ⦃ inst : FunGraph {A} {B} {f} G ⦄ → (a : A) → (b : B) → (g : G a b) → ℕ
+-- amortized-cost-FunGraph ⦃ inst ⦄ a b g = FunGraph.cost inst g + FunGraph.credit₂ inst b ∸ FunGraph.credit₁ inst a
 
-amortized-cost-eq :
-  {A₁ B₁ A₂ B₂ : Set}
-  {f₁ : A₁ → B₁} {f₂ : A₂ → B₂}
-  {G₁ : A₁ → B₁ → Set} {G₂ : A₂ → B₂ → Set}
-  ⦃ inst₁ : FunGraph {A₁} {B₁} {f₁} G₁ ⦄ ⦃ inst₂ : FunGraph {A₂} {B₂} {f₂} G₂ ⦄ →
-  (a₁ : A₁) → (b₁ : B₁) → (a₂ : A₂) → (b₂ : B₂) →
-  (g₁ : G₁ a₁ b₁) (g₂ : G₂ a₂ b₂) →
-  (pCost : FunGraph.cost inst₁ g₁ ≡ FunGraph.cost inst₂ g₂) →
-  (p : FunGraph.credit₁ inst₁ a₁ ≡ FunGraph.credit₁ inst₂ a₂) →
-  (p' : FunGraph.credit₂ inst₁ b₁ ≡ FunGraph.credit₂ inst₂ b₂) →
-  amortized-cost-FunGraph {A₁} {B₁} {f₁} {G₁} ⦃ inst₁ ⦄ a₁ b₁ g₁ ≡ amortized-cost-FunGraph {A₂} {B₂} {f₂} {G₂} ⦃ inst₂ ⦄ a₂ b₂ g₂
-amortized-cost-eq {A₁} {B₁} {A₂} {B₂} {f₁} {f₂} {G₁} {G₂} ⦃ inst₁ ⦄ ⦃ inst₂ ⦄ a₁ b₁ a₂ b₂ g₁ g₂ pCost p p' =
-  begin
-    FunGraph.cost inst₁ g₁ + FunGraph.credit₂ inst₁ b₁ ∸ FunGraph.credit₁ inst₁ a₁
-  ≡⟨ cong (λ z → z + FunGraph.credit₂ inst₁ b₁ ∸ FunGraph.credit₁ inst₁ a₁) pCost ⟩
-    FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₁ b₁ ∸ FunGraph.credit₁ inst₁ a₁
-  ≡⟨ cong ((λ z → FunGraph.cost inst₂ g₂ + z ∸ FunGraph.credit₁ inst₁ a₁)) p' ⟩
-    FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₂ b₂ ∸ FunGraph.credit₁ inst₁ a₁
-  ≡⟨ cong (λ z → FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₂ b₂ ∸ z) p ⟩
-    FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₂ b₂ ∸ FunGraph.credit₁ inst₂ a₂
-  ∎
+-- amortized-cost-eq :
+--   {A₁ B₁ A₂ B₂ : Set}
+--   {f₁ : A₁ → B₁} {f₂ : A₂ → B₂}
+--   {G₁ : A₁ → B₁ → Set} {G₂ : A₂ → B₂ → Set}
+--   ⦃ inst₁ : FunGraph {A₁} {B₁} {f₁} G₁ ⦄ ⦃ inst₂ : FunGraph {A₂} {B₂} {f₂} G₂ ⦄ →
+--   (a₁ : A₁) → (b₁ : B₁) → (a₂ : A₂) → (b₂ : B₂) →
+--   (g₁ : G₁ a₁ b₁) (g₂ : G₂ a₂ b₂) →
+--   (pCost : FunGraph.cost inst₁ g₁ ≡ FunGraph.cost inst₂ g₂) →
+--   (p : FunGraph.credit₁ inst₁ a₁ ≡ FunGraph.credit₁ inst₂ a₂) →
+--   (p' : FunGraph.credit₂ inst₁ b₁ ≡ FunGraph.credit₂ inst₂ b₂) →
+--   amortized-cost-FunGraph {A₁} {B₁} {f₁} {G₁} ⦃ inst₁ ⦄ a₁ b₁ g₁ ≡ amortized-cost-FunGraph {A₂} {B₂} {f₂} {G₂} ⦃ inst₂ ⦄ a₂ b₂ g₂
+-- amortized-cost-eq {A₁} {B₁} {A₂} {B₂} {f₁} {f₂} {G₁} {G₂} ⦃ inst₁ ⦄ ⦃ inst₂ ⦄ a₁ b₁ a₂ b₂ g₁ g₂ pCost p p' =
+--   begin
+--     FunGraph.cost inst₁ g₁ + FunGraph.credit₂ inst₁ b₁ ∸ FunGraph.credit₁ inst₁ a₁
+--   ≡⟨ cong (λ z → z + FunGraph.credit₂ inst₁ b₁ ∸ FunGraph.credit₁ inst₁ a₁) pCost ⟩
+--     FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₁ b₁ ∸ FunGraph.credit₁ inst₁ a₁
+--   ≡⟨ cong ((λ z → FunGraph.cost inst₂ g₂ + z ∸ FunGraph.credit₁ inst₁ a₁)) p' ⟩
+--     FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₂ b₂ ∸ FunGraph.credit₁ inst₁ a₁
+--   ≡⟨ cong (λ z → FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₂ b₂ ∸ z) p ⟩
+--     FunGraph.cost inst₂ g₂ + FunGraph.credit₂ inst₂ b₂ ∸ FunGraph.credit₁ inst₂ a₂
+--   ∎
 
-instance
-  bsuccFunGraph : FunGraph {Bin} {Bin} {bsucc} BSucc
-  bsuccFunGraph .FunGraph.cost = bsucc-cost
+-- instance
+--   bsuccFunGraph : FunGraph {Bin} {Bin} {bsucc} BSucc
+--   bsuccFunGraph .FunGraph.cost = bsucc-cost
 
-  bsuccFunGraph .FunGraph.credit₁ = bsucc-credit
+--   bsuccFunGraph .FunGraph.credit₁ = bsucc-credit
 
-  bsuccFunGraph .FunGraph.credit₂ = bsucc-credit
+--   bsuccFunGraph .FunGraph.credit₂ = bsucc-credit
 
-  bsuccFunGraph .FunGraph.correct bsucc-end = refl
-  bsuccFunGraph .FunGraph.correct bsucc-zero = refl
-  bsuccFunGraph .FunGraph.correct (bsucc-one _) = refl
+--   bsuccFunGraph .FunGraph.correct bsucc-end = refl
+--   bsuccFunGraph .FunGraph.correct bsucc-zero = refl
+--   bsuccFunGraph .FunGraph.correct (bsucc-one _) = refl
 
-instance
-  bdecrFunGraph : FunGraph {Bin} {Bin} {bdecr} BDecr
+-- instance
+--   bdecrFunGraph : FunGraph {Bin} {Bin} {bdecr} BDecr
   
-  bdecrFunGraph .FunGraph.cost = bdecr-cost
+--   bdecrFunGraph .FunGraph.cost = bdecr-cost
   
-  bdecrFunGraph .FunGraph.credit₁ = bdecr-credit
+--   bdecrFunGraph .FunGraph.credit₁ = bdecr-credit
   
-  bdecrFunGraph .FunGraph.credit₂ = bdecr-credit
+--   bdecrFunGraph .FunGraph.credit₂ = bdecr-credit
   
-  bdecrFunGraph .FunGraph.correct bdecr-end = refl
-  bdecrFunGraph .FunGraph.correct (bdecr-zero _) = refl
-  bdecrFunGraph .FunGraph.correct bdecr-one = refl
+--   bdecrFunGraph .FunGraph.correct bdecr-end = refl
+--   bdecrFunGraph .FunGraph.correct (bdecr-zero _) = refl
+--   bdecrFunGraph .FunGraph.correct bdecr-one = refl
