@@ -309,6 +309,11 @@ count-leading-zeros End = 0
 count-leading-zeros (One b) = 0
 count-leading-zeros (Zero b) = suc (count-leading-zeros b)
 
+count-leading-ones : (b : Bin) → ℕ
+count-leading-ones End = 0
+count-leading-ones (One b) = suc (count-leading-ones b)
+count-leading-ones (Zero b) = 0
+
 cost-rtail : {n : ℕ} {A : Set} {b b' : Bin} {ral : RAL A n b} {ral' : RAL A 0 b'} → RTail ral ral' → ℕ
 cost-rtail {_} {_} {b} g = suc (count-leading-zeros b)
 
@@ -321,10 +326,41 @@ credit-rtail Nil = 0
 credit-rtail (Cons₁ x ral) = 0
 credit-rtail (Cons₀ ral) = suc (credit-rtail ral)
 
--- rtailT' : {n : ℕ} {A : Set} {b : Bin} ⦃ nz : NonZeroB b ⦄ → RAL A n b → RAL A 0 (ones n ++ bdecr b)
--- rtailT' {n} {A} {End} ⦃ () ⦄ ral
--- rtailT' {n} {A} {One b} ⦃ here ⦄ (Cons₁ t ral) = joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym (len-ones {n})) (Cons₀ ral))
--- rtailT' {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) = subst (RAL A 0) (++-congr n (bdecr b)) (rtailT' {suc n} {A} {b} ⦃ nz ⦄ ral)
+lemma-1 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n b) → credit-rtail ral ≡ count-leading-zeros b
+lemma-1 Nil = refl
+lemma-1 (Cons₁ x ral) = refl
+lemma-1 (Cons₀ ral) = cong suc (lemma-1 ral)
+
++-pred : (m n : ℕ) → ⦃ _ : NonZero n ⦄ → m + pred n ≡ pred (m + n)
++-pred zero (suc n) = refl
++-pred (suc m) (suc n) =
+  begin
+    suc m + pred (suc n)
+  ≡⟨⟩
+    suc m + n
+  ≡⟨ sym (+-suc m n) ⟩
+    m + suc n
+  ≡⟨⟩
+    pred (suc m + suc n)
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+
+toBin-pred-pow2≡ones' : {m : ℕ} → (n : ℕ) → pred (2^ n) ≤ m → toBin' (pred (2^ n)) m ≡ ones n
+toBin-pred-pow2≡ones' {m} zero H = refl
+toBin-pred-pow2≡ones' {m} (suc n) H =
+  begin
+    toBin' (pred (2^ suc n)) m
+  ≡⟨ toBin≡toBin' {pred (2^ suc n)} {m} {pred (2^ suc n)} H (n≤n (pred (2^ suc n))) ⟩
+    toBin' (pred (2^ suc n)) (pred (2^ suc n))
+  ≡⟨⟩
+    toBin (pred (2^ suc n))
+  ≡⟨ toBin-pred-pow2≡ones (suc n) ⟩
+    ones (suc n)
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+
+lemma-5 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n (One b)) → credit-rtail ral ≡ 0
+lemma-5 {n} {A} {b} (Cons₁ x ral) = refl
 
 amortized-cost-rtail : {n : ℕ} {A : Set} {b b' : Bin} {ral : RAL A n b} {ral' : RAL A 0 b'} → RTail ral ral' → ℕ
 amortized-cost-rtail {_} {_} {b} {b'} {ral} {ral'} g = cost-rtail g + credit-rtail {_} {_} {_} ral' ∸ credit-rtail {_} {_} {_} ral
@@ -339,17 +375,54 @@ amortized-cost-rtail-bound {n} {A} {Zero b} {_} {Cons₀ ral} {_} rtail-zero =
     cost-rtail {n} {A} (rtail-zero {_} {_} {_} {ral}) + credit-rtail (rtailT' ral) ∸ suc (credit-rtail ral)
   ≡⟨⟩
     suc (count-leading-zeros b) + credit-rtail (rtailT' ral) ∸ credit-rtail ral
-  ≡⟨ {!   !} ⟩
+  ≡⟨ cong (suc (count-leading-zeros b + credit-rtail (rtailT' ral)) ∸_) (lemma-1 ral) ⟩
+    suc (count-leading-zeros b) + credit-rtail (rtailT' ral) ∸ count-leading-zeros b
+  ≡⟨ cong (_∸ count-leading-zeros b) (cong (suc (count-leading-zeros b) +_) (lemma-1 (rtailT' ral))) ⟩
+    suc (count-leading-zeros b) + 0 ∸ count-leading-zeros b
+  ≡⟨ cong (_∸ count-leading-zeros b) (cong suc (+-comm (count-leading-zeros b) 0)) ⟩
+    suc (count-leading-zeros b) ∸ count-leading-zeros b
+  ≡⟨ +-∸-assoc 1 {count-leading-zeros b} {count-leading-zeros b} (n≤n (count-leading-zeros b)) ⟩
+    suc (count-leading-zeros b ∸ count-leading-zeros b)
+  ≡⟨ cong suc (n∸n≡0 (count-leading-zeros b)) ⟩
+    1
+  ≤⟨ s≤s z≤n ⟩
     2
   ∎
   where open Data.Nat.Properties.≤-Reasoning
-amortized-cost-rtail-bound {_} {_} {b} {b'} {Cons₁ t ral} {ral'} rtail-one =
+amortized-cost-rtail-bound {zero} {A} {One b} {_} {Cons₁ t ral} {Cons₀ ral} rtail-one =
   begin
-    amortized-cost-rtail rtail-one
+    amortized-cost-rtail {0} {A} {One b} {ones 0 ++ bdecr (One b)} {Cons₁ t ral} {Cons₀ ral} rtail-one
+  ≡⟨⟩
+    cost-rtail {zero} {A} (rtail-one {_} {_} {_} {t} {ral}) + credit-rtail (Cons₀ ral) ∸ credit-rtail (Cons₁ t ral)
   ≡⟨ {!   !} ⟩
     2
   ∎
   where open Data.Nat.Properties.≤-Reasoning
+-- 0100 1001
+-- 0100 1000
+amortized-cost-rtail-bound {suc n} {A} {One b} {_} {Cons₁ t ral} {_} rtail-one =
+  begin
+    amortized-cost-rtail {suc n} {A} {One b} {ones (suc n) ++ Zero b} {Cons₁ t ral} {joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))} rtail-one
+  ≡⟨⟩
+    cost-rtail {suc n} {A} (rtail-one {_} {_} {_} {t} {ral}) + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail (Cons₁ t ral)
+  ≡⟨⟩
+    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail (Cons₁ t ral)
+  ≡⟨⟩
+    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ 0
+  ≡⟨ cong suc (lemma-5 (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral)))) ⟩
+    1 + 0 ∸ 0
+  ≤⟨ s≤s z≤n ⟩
+    2
+  ∎
+  where open Data.Nat.Properties.≤-Reasoning
+
+
+
+
+
+
+
+
 
 
 
