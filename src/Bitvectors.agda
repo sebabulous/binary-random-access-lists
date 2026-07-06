@@ -405,19 +405,19 @@ simpl-helper-2 (Zero b) b' H with simpl b
     absurd = λ ()
 
 -- ??
--- simpl-Zero=NonZeroB-or-End : (b : Bin) → (simpl (Zero b) ≡ Zero (simpl b) × NonZeroB b) ⊎ simpl (Zero b) ≡ End
--- simpl-Zero=NonZeroB-or-End End = inj₂ refl
--- simpl-Zero=NonZeroB-or-End (One b) = inj₁ (refl , here)
--- simpl-Zero=NonZeroB-or-End (Zero b) with simpl b in eq
--- simpl-Zero=NonZeroB-or-End (Zero b) | End = inj₂ refl
--- simpl-Zero=NonZeroB-or-End (Zero b) | One b' with simpl-helper-2 b b' eq
--- simpl-Zero=NonZeroB-or-End (Zero b) | One b' | b'' , P rewrite P = inj₁ (refl , there here)
--- simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' with simpl-Zero=NonZeroB-or-End b
--- simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₁ x = inj₁ (refl , there (x .proj₂))
--- simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₂ y rewrite eq = ⊥-elim (absurd y)
---   where
---     absurd : Zero (Zero b') ≡ End → ⊥
---     absurd ()
+simpl-Zero=NonZeroB-or-End : (b : Bin) → (simpl (Zero b) ≡ Zero (simpl b) × NonZeroB b) ⊎ simpl (Zero b) ≡ End
+simpl-Zero=NonZeroB-or-End End = inj₂ refl
+simpl-Zero=NonZeroB-or-End (One b) = inj₁ (refl , here)
+simpl-Zero=NonZeroB-or-End (Zero b) with simpl b in eq
+simpl-Zero=NonZeroB-or-End (Zero b) | End = inj₂ refl
+simpl-Zero=NonZeroB-or-End (Zero b) | One b' with simpl-helper-2 b b' eq
+simpl-Zero=NonZeroB-or-End (Zero b) | One b' | b'' , P rewrite P = inj₁ (refl , there here)
+simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' with simpl-Zero=NonZeroB-or-End b
+simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₁ x = inj₁ (refl , there (x .proj₂))
+simpl-Zero=NonZeroB-or-End (Zero b) | Zero b' | inj₂ y rewrite eq = ⊥-elim (absurd y)
+  where
+    absurd : Zero (Zero b') ≡ End → ⊥
+    absurd ()
 
 bdecr-bsucc : {b : Bin} → simpl (bdecr (bsucc b)) ≡ simpl b
 bdecr-bsucc {End} = refl

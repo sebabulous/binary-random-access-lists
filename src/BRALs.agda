@@ -15,8 +15,6 @@ open import Pow2
 open import Data.Product
 open import Data.Sum
 
--- open Relation.Binary.PropositionalEquality.≡-Reasoning
-
 
 
 
@@ -315,21 +313,54 @@ count-leading-ones (One b) = suc (count-leading-ones b)
 count-leading-ones (Zero b) = 0
 
 cost-rtail : {n : ℕ} {A : Set} {b b' : Bin} {ral : RAL A n b} {ral' : RAL A 0 b'} → RTail ral ral' → ℕ
-cost-rtail {_} {_} {b} g = suc (count-leading-zeros b)
+cost-rtail {_} {_} {b} g = suc (count-leading-zeros (simpl b))
+
 
 -- credit-rtail : {n : ℕ} {A : Set} {b : Bin} {_ : NonZeroB b} → RAL A n b → ℕ
 -- credit-rtail (Cons₁ t ral) = 0
 -- credit-rtail {_} {_} {_} {there nz} (Cons₀ ral) = suc (credit-rtail {_} {_} {_} {nz} ral)
 
+simpl-ral : {n : ℕ} {A : Set} {b : Bin} → RAL A n b → RAL A n (simpl b)
+simpl-ral {n} {A} {End} Nil = Nil
+simpl-ral {n} {A} {One b} (Cons₁ x ral) = Cons₁ x (simpl-ral ral)
+simpl-ral {n} {A} {Zero b} (Cons₀ ral) with simpl b | simpl-ral {suc n} {A} {b} ral
+... | End | Nil = Nil
+... | Zero b' | Cons₀ ral' = Cons₀ (Cons₀ ral')
+... | One b' | Cons₁ x ral' = Cons₀ (Cons₁ x ral')
+
 credit-rtail : {n : ℕ} {A : Set} {b : Bin} → RAL A n b → ℕ
 credit-rtail Nil = 0
-credit-rtail (Cons₁ x ral) = 0
-credit-rtail (Cons₀ ral) = suc (credit-rtail ral)
+credit-rtail (Cons₁ x ral) = credit-rtail ral
+credit-rtail {n} {A} {Zero b} (Cons₀ ral) with simpl b | simpl-ral ral
+... | End | Nil = zero
+... | _ | _ = suc (credit-rtail {suc n} {A} {b} ral)
 
-lemma-1 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n b) → credit-rtail ral ≡ count-leading-zeros b
+credit-rtail-nonzero : {n : ℕ} {A : Set} {b : Bin} → ⦃ nz : NonZeroB (Zero b) ⦄ → (ral : RAL A (suc n) b) → credit-rtail (Cons₀ ral) ≡ suc (credit-rtail ral)
+credit-rtail-nonzero {n} {A} {End} ⦃ there () ⦄ Nil
+credit-rtail-nonzero {n} {A} {One b} (Cons₁ x ral) = refl
+credit-rtail-nonzero {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) with simpl b in eq | simpl-ral ral
+credit-rtail-nonzero {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) | End | Nil with nz | NonZeroB⇒simpl-Zero-comm b nz
+credit-rtail-nonzero {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) | End | Nil | there nz' | q rewrite eq = ⊥-elim (absurd q)
+  where
+    absurd : End ≡ Zero End → ⊥
+    absurd ()
+credit-rtail-nonzero {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) | Zero b' | Cons₀ ral' = cong suc (credit-rtail-nonzero {suc n} {A} {b} ⦃ nz ⦄ ral)
+credit-rtail-nonzero {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) | One b' | Cons₁ t ral' = cong suc (credit-rtail-nonzero {suc n} {A} {b} ⦃ nz ⦄ ral)
+
+count-zeros : (b : Bin) → ℕ
+count-zeros End = 0
+count-zeros (One b) = count-zeros b
+count-zeros (Zero b) = suc (count-zeros b)
+
+lemma-1 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n b) → credit-rtail ral ≡ count-zeros (simpl b)
 lemma-1 Nil = refl
-lemma-1 (Cons₁ x ral) = refl
-lemma-1 (Cons₀ ral) = cong suc (lemma-1 ral)
+lemma-1 (Cons₁ x ral) = lemma-1 ral
+lemma-1 {n} {A} {Zero b} (Cons₀ ral) with simpl b in eq | simpl-ral ral
+... | End | Nil = refl
+... | Zero b' | Cons₀ ral' = cong suc (credit-rtail ral ≡⟨ lemma-1 ral ⟩ count-zeros (simpl b) ≡⟨ cong count-zeros eq ⟩ refl)
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+... | One b' | Cons₁ x ral' = cong suc (credit-rtail ral ≡⟨ lemma-1 ral ⟩ count-zeros (simpl b) ≡⟨ cong count-zeros eq ⟩ refl)
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
 
 +-pred : (m n : ℕ) → ⦃ _ : NonZero n ⦄ → m + pred n ≡ pred (m + n)
 +-pred zero (suc n) = refl
@@ -359,8 +390,434 @@ toBin-pred-pow2≡ones' {m} (suc n) H =
   ∎
   where open Relation.Binary.PropositionalEquality.≡-Reasoning
 
-lemma-5 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n (One b)) → credit-rtail ral ≡ 0
-lemma-5 {n} {A} {b} (Cons₁ x ral) = refl
+-- lemma-3 : {n : ℕ} {A : Set} {b : Bin} → ⦃ nz : NonZeroB b ⦄ → ⦃ nz' : NonZeroB (Zero b) ⦄ → (ral : RAL A (suc n) b) → rtailT' (Cons₀ ral) ≡ subst (RAL A 0) (++-congr n (bdecr b)) (rtailT' {suc n} {A} {b} ⦃ nz ⦄ ral)
+-- lemma-3 {n} {A} {End} ⦃ () ⦄ ⦃ nz' ⦄ ral
+-- lemma-3 {n} {A} {One b} ⦃ here ⦄ ⦃ there nz' ⦄ (Cons₁ x ral) = cong (subst (RAL A 0) (++-congr n (Zero b))) {!   !}
+-- lemma-3 {n} {A} {Zero b} ⦃ there nz ⦄ ⦃ there nz' ⦄ (Cons₀ ral) = cong (subst (RAL A 0) (++-congr n (One (bdecr b)))) (lemma-3 {suc n} {A} {b} ⦃ nz ⦄ ⦃ nz' ⦄ ral)
+
+-- rtailT' : {n : ℕ} {A : Set} {b : Bin} ⦃ nz : NonZeroB b ⦄ → RAL A n b → RAL A 0 (ones n ++ bdecr b)
+-- rtailT' {n} {A} {End} ⦃ () ⦄ ral
+-- rtailT' {n} {A} {One b} ⦃ here ⦄ (Cons₁ t ral) = joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym (len-ones {n})) (Cons₀ ral))
+-- rtailT' {n} {A} {Zero b} ⦃ there nz ⦄ (Cons₀ ral) = subst (RAL A 0) (++-congr n (bdecr b)) (rtailT' {suc n} {A} {b} ⦃ nz ⦄ ral)
+
+
+-- lemma-7 : {n : ℕ} {A : Set} {b : Bin} → ⦃ nz : NonZeroB (One b) ⦄ → (t : Tree A n) → (ral : RAL A (suc n) b) → rtailT' (Cons₁ t ral) ≡ 
+
+lemma-6 : {n : ℕ} {A : Set} {b : Bin} → ⦃ nz : NonZeroB (One b) ⦄ → (t : Tree A n) → (ral : RAL A (suc n) b) → credit-rtail (rtailT' (Cons₁ t ral)) ≡ count-zeros (simpl (ones n ++ bdecr (One b)))
+lemma-6 {n} {A} {b} t ral =
+  begin
+    credit-rtail (rtailT' {n} {A} {One b} (Cons₁ t ral))
+  -- ≡⟨⟩
+    -- credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym (len-ones {n})) (Cons₀ ral)))
+  ≡⟨ lemma-1 (rtailT' {n} {A} {One b} (Cons₁ t ral)) ⟩
+    count-zeros (simpl (ones n ++ bdecr (One b)))
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+
+lemma-9 : (n : ℕ) → (b : Bin) → count-zeros (ones n ++ b) ≡ count-zeros b
+lemma-9 zero End = refl
+lemma-9 zero (One b) = refl
+lemma-9 zero (Zero b) = refl
+lemma-9 (suc n) End = lemma-9 n End
+lemma-9 (suc n) (One b) =
+  begin
+    count-zeros (ones (suc n) ++ One b)
+  ≡⟨⟩
+    count-zeros (ones n ++ One b)
+  ≡⟨ cong count-zeros (sym (++-congr n b)) ⟩
+    count-zeros (One (ones n ++ b))
+  ≡⟨ lemma-9 n b ⟩
+    count-zeros (One b)
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+lemma-9 (suc n) (Zero b) = lemma-9 n (Zero b)
+
+lemma-simpl-ones : (n : ℕ) → (b : Bin) → simpl (ones n ++ b) ≡ ones n ++ simpl b
+lemma-simpl-ones zero b = refl
+lemma-simpl-ones (suc n) b = cong One (lemma-simpl-ones n b)
+
+
+lemma-8 : (n : ℕ) (b : Bin) → ⦃ nz : NonZeroB b ⦄ → suc (count-zeros (simpl b)) ≡ count-zeros (simpl (ones n ++ Zero b))
+lemma-8 n End ⦃ () ⦄
+lemma-8 zero (One b) ⦃ here ⦄ = refl
+lemma-8 (suc n) (One b) ⦃ here ⦄ =
+  begin
+    suc (count-zeros (simpl (One b)))
+  ≡⟨ sym (lemma-9 (suc n) (simpl (Zero (One b)))) ⟩
+    count-zeros ((ones (suc n) ++ simpl (Zero (One b))))
+  ≡⟨ cong count-zeros (sym (lemma-simpl-ones (suc n) (Zero (One b)))) ⟩
+    count-zeros (simpl (ones (suc n) ++ Zero (One b)))
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+lemma-8 n (Zero b) ⦃ there nz ⦄ rewrite NonZeroB⇒simpl-Zero-comm b (there nz) =
+  begin
+    suc (count-zeros (Zero (simpl b)))
+  ≡⟨ cong suc (lemma-8 0 b ⦃ nz ⦄) ⟩
+    count-zeros (Zero (simpl (Zero b)))
+  ≡⟨ cong count-zeros (sym (NonZeroB⇒simpl-Zero-comm (Zero b) (there (there nz)))) ⟩
+    count-zeros (simpl (Zero (Zero b)))
+  ≡⟨ sym (lemma-9 n (simpl (Zero (Zero b)))) ⟩
+    count-zeros (ones n ++ simpl (Zero (Zero b)))
+  ≡⟨ cong count-zeros (sym (lemma-simpl-ones n (Zero (Zero b)))) ⟩
+    count-zeros (simpl (ones n ++ Zero (Zero b)))
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+
+-- NonZeroB⇒simpl-Zero-comm : (b : Bin) → NonZeroB (Zero b) -> simpl (Zero b) ≡ Zero (simpl b)
+-- lemma-1 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n b) → credit-rtail ral ≡ count-zeros (simpl b)
+
+
+-- lemma-2 : {n : ℕ} {A : Set} {b : Bin} → ⦃ nz : NonZeroB b ⦄ → (ral : RAL A n b) → credit-rtail (rtailT' ral) ≡ suc (credit-rtail ral) ∸ count-leading-zeros b
+-- lemma-2 {n} {A} {One b} ⦃ nz ⦄ (Cons₁ t ral) =
+--   begin
+--     credit-rtail (rtailT' (Cons₁ t ral))
+--   ≡⟨ lemma-1 {0} {A} {ones n ++ bdecr (One b)} (rtailT' (Cons₁ t ral)) ⟩
+--     count-zeros (simpl (ones n ++ bdecr (One b)))
+--   ≡⟨ cong count-zeros (lemma-simpl-ones n (bdecr (One b))) ⟩
+--     count-zeros (ones n ++ simpl (bdecr (One b)))
+--   ≡⟨ lemma-9 n (simpl (bdecr (One b))) ⟩
+--     count-zeros (simpl (bdecr (One b)))
+--   ≡⟨⟩
+--     count-zeros (simpl (Zero b))
+--   ≡⟨ {!   !} ⟩
+--     suc (count-zeros (simpl b))
+--   ≡⟨ cong suc (sym (lemma-1 {suc n} {A} {b} ral)) ⟩
+--     suc (credit-rtail ral)
+--   ≡⟨⟩
+--     suc (credit-rtail (Cons₁ t ral)) ∸ count-leading-zeros (One b)
+--   ∎
+--   where open Relation.Binary.PropositionalEquality.≡-Reasoning
+-- lemma-2 {n} {A} {Zero b} ⦃ nz ⦄ (Cons₀ ral) =
+--   begin
+--     credit-rtail (rtailT' (Cons₀ ral))
+--   ≡⟨ {!   !} ⟩
+--     suc (credit-rtail ral) ∸ count-leading-zeros b
+--   ≡⟨⟩
+--     suc (suc (credit-rtail ral)) ∸ suc (count-leading-zeros b)
+--   ≡⟨ cong (_∸ suc (count-leading-zeros b)) (cong suc (sym (credit-rtail-nonzero {n} {A} {b} ⦃ nz ⦄ ral))) ⟩
+--     suc (credit-rtail (Cons₀ ral)) ∸ suc (count-leading-zeros b)
+--   ≡⟨⟩
+--     suc (credit-rtail (Cons₀ ral)) ∸ count-leading-zeros (Zero b)
+--   ∎
+--   where open Relation.Binary.PropositionalEquality.≡-Reasoning
+-- credit-rtail-nonzero : {n : ℕ} {A : Set} {b : Bin} → ⦃ nz : NonZeroB (Zero b) ⦄ → (ral : RAL A (suc n) b) → credit-rtail (Cons₀ ral) ≡ suc (credit-rtail ral)
+  
+-- 1010   | 
+-- 1011   | 0 | 2 | 1 = 2
+-- 1100   | 2 | 1 | 2 = 2
+-- 1101   | 0 | 2 | 1 = 2
+-- 1110   | 1 | 1 | 1 = 2
+-- 1111   | 0 | 1 | 0 = 2
+-- 1 0000 | 4 | 0 | 4 = 1
+-- 1 0001 | 0 | 4 | 3 = 2
+-- 1 0002 | 0 | 4 | 3 = 2
+
+lemma-11 : (b : Bin) → count-zeros (bdecr (One b)) ≡ suc (count-zeros b)
+lemma-11 End = refl
+lemma-11 (Zero b) = refl
+lemma-11 (One b) = lemma-11 b
+
+simpl-Zero : (b : Bin) → simpl (Zero b) ≡ Zero (simpl b) ⊎ simpl (Zero b) ≡ End
+simpl-Zero End = inj₂ refl
+simpl-Zero (One b) = inj₁ refl
+simpl-Zero (Zero b) with simpl b
+... | End = inj₂ refl
+... | Zero b' = inj₁ refl
+... | One b' = inj₁ refl
+
+lemma-12 : (b b' : Bin) → simpl (Zero b) ≡ Zero b' → simpl b ≡ b'
+lemma-12 (One b) (One b') refl = refl
+lemma-12 (Zero b) End H with simpl b in eq
+... | End = refl
+... | Zero b' = ⊥-elim (absurd H)
+  where
+    absurd : Zero (Zero (Zero b')) ≡ Zero End → ⊥
+    absurd ()
+... | One b' = ⊥-elim (absurd H)
+  where
+    absurd : Zero (Zero (One b')) ≡ Zero End → ⊥
+    absurd ()
+-- lemma-12 (Zero b) End H with simpl-Zero b
+-- ... | inj₁ x = {!   !}
+-- ... | inj₂ y = y
+lemma-12 (Zero b) (One b') H with simpl (Zero b)
+lemma-12 (Zero b) (One b') H | End = ⊥-elim (absurd H)
+  where
+    absurd : End ≡ Zero (One b') → ⊥
+    absurd ()
+lemma-12 (Zero b) (One b') H | Zero b'' = ⊥-elim (absurd H)
+  where
+    absurd : Zero (Zero b'') ≡ Zero (One b') → ⊥
+    absurd ()
+lemma-12 (Zero b) (One b') H | One b'' with H
+lemma-12 (Zero b) (One b') H | One b'' | refl = refl
+lemma-12 (Zero b) (Zero b') H with simpl (Zero b)
+lemma-12 (Zero b) (Zero b') H | End = ⊥-elim (absurd H)
+  where
+    absurd : End ≡ Zero (Zero b') → ⊥
+    absurd ()
+lemma-12 (Zero b) (Zero b') H | Zero b'' with H
+lemma-12 (Zero b) (Zero b') H | Zero b'' | refl = refl
+lemma-12 (Zero b) (Zero b') H | One b'' = ⊥-elim (absurd H)
+  where
+    absurd : Zero (One b'') ≡ Zero (Zero b') → ⊥
+    absurd ()
+
+-- simpl-helper-2 : (b b' : Bin) → simpl b ≡ One b' → ∃ λ b'' → b ≡ One b''
+
+-- lemma-10 : (b : Bin) → suc (count-leading-zeros b) + count-zeros (simpl (bdecr b)) ∸ count-zeros (simpl b) ≤ 2
+-- lemma-10 End = s≤s z≤n
+-- -- lemma-10 (One b) rewrite lemma-11 b = {!   !}
+-- lemma-10 (One b) with simpl (Zero b) in eq
+-- lemma-10 (One b) | End = ≤-trans (m∸n≤m 1 (count-zeros (simpl b))) (s≤s z≤n)
+-- lemma-10 (One b) | One b' with simpl-helper-2 (Zero b) b' eq
+-- lemma-10 (One b) | One b' | ()
+-- lemma-10 (One b) | Zero b' =
+--   begin
+--     suc (count-zeros (Zero b')) ∸ count-zeros (simpl b)
+--   ≡⟨ cong (suc (count-zeros (Zero b')) ∸_) (cong count-zeros (lemma-12 b b' eq)) ⟩
+--     suc (count-zeros (Zero b')) ∸ count-zeros b'
+--   ≡⟨ +-∸-assoc 2 {count-zeros b'} {count-zeros b'} (n≤n (count-zeros b')) ⟩
+--     2+ ((count-zeros b') ∸ count-zeros b')
+--   ≡⟨ cong 2+ (n∸n≡0 (count-zeros b')) ⟩
+--     2
+--   ∎
+--   where open Data.Nat.Properties.≤-Reasoning
+-- lemma-10 (Zero b) with simpl (Zero b) in eq
+-- lemma-10 (Zero b) | End = {!   !}
+-- lemma-10 (Zero b) | Zero b' = {!   !}
+-- lemma-10 (Zero b) | One b' = {!   !}
+
+--
+--
+--
+--
+--
+--
+
+
+
+-- cost-rtail : {n : ℕ} {A : Set} {b b' : Bin} {ral : RAL A n b} {ral' : RAL A 0 b'} → RTail ral ral' → ℕ
+-- cost-rtail {_} {_} {b} g = suc (count-leading-zeros (simpl b))
+
+-- count-leading-zeros : (b : Bin) → ℕ
+-- count-leading-zeros End = 0
+-- count-leading-zeros (One b) = 0
+-- count-leading-zeros (Zero b) = suc (count-leading-zeros b)
+
+-- credit-rtail : {n : ℕ} {A : Set} {b : Bin} → RAL A n b → ℕ
+-- credit-rtail Nil = 0
+-- credit-rtail (Cons₁ x ral) = credit-rtail ral
+-- credit-rtail {n} {A} {Zero b} (Cons₀ ral) with simpl b | simpl-ral ral
+-- ... | End | Nil = zero
+-- ... | _ | _ = suc (credit-rtail {suc n} {A} {b} ral)
+
+-- simpl-Zero=NonZeroB-or-End : (b : Bin) → (simpl (Zero b) ≡ Zero (simpl b) × NonZeroB b) ⊎ simpl (Zero b) ≡ End
+
+lemma-4 : (b : Bin) → ⦃ nz : NonZeroB b ⦄ → suc (count-leading-zeros (simpl (Zero b))) + count-zeros (simpl (bdecr b)) ∸ count-zeros (simpl (Zero b)) ≤ 2
+lemma-4 End = s≤s z≤n
+lemma-4 (One b) with simpl-Zero=NonZeroB-or-End b
+... | inj₁ (eq , nz) rewrite eq =
+  begin
+    2+ (count-zeros (simpl b)) ∸ count-zeros (simpl b)
+  ≡⟨ +-∸-assoc 2 {count-zeros (simpl b)} {count-zeros (simpl b)} (n≤n (count-zeros (simpl b))) ⟩
+    2+ ((count-zeros (simpl b)) ∸ count-zeros (simpl b))
+  ≡⟨ cong 2+ (n∸n≡0 (count-zeros (simpl b))) ⟩
+    2
+  ∎
+  where open Data.Nat.Properties.≤-Reasoning
+... | inj₂ eq rewrite eq = ≤-trans (m∸n≤m 1 (count-zeros (simpl b))) (s≤s z≤n)
+lemma-4 (Zero b) ⦃ there nz ⦄ rewrite NonZeroB⇒simpl-Zero-comm (Zero b) (there (there nz)) = lemma-4 b ⦃ nz ⦄
+-- lemma-4 (Zero b) ⦃ nz ⦄ with simpl-Zero=NonZeroB-or-End (Zero b)
+-- -- ... | inj₁ (eq , nz) rewrite eq = lemma-4 b
+-- ... | inj₁ (eq , there nz') rewrite eq = lemma-4 b ⦃ nz' ⦄
+-- ... | inj₂ eq rewrite eq = {!   !}
+
+-- joinT : {n : ℕ} {b b' : Bin} {A : Set} →
+--   RAL A n b →
+--   RAL A (n + blength b) b' →
+--   RAL A n (b ++ b')
+-- joinT {n} {b} {b'} {A} Nil ral' = subst (λ z → RAL A z b') (n+0≡n n) ral'
+-- joinT {n} {One b} {b'} {A} (Cons₁ t ral) ral' =
+--   Cons₁ t (joinT {suc n} {b} {b'} {A} ral (subst (λ z → RAL A z b') (+-suc n (blength b)) ral'))
+-- joinT {n} {Zero b} {b'} {A} (Cons₀ ral) ral' = Cons₀ (joinT ral (subst (λ z → RAL A z b') (+-suc n (blength b)) ral'))
+
+-- credit-rtail : {n : ℕ} {A : Set} {b : Bin} → RAL A n b → ℕ
+-- credit-rtail Nil = 0
+-- credit-rtail (Cons₁ x ral) = credit-rtail ral
+-- credit-rtail {n} {A} {Zero b} (Cons₀ ral) with simpl b | simpl-ral ral
+-- ... | End | Nil = zero
+-- ... | _ | _ = suc (credit-rtail {suc n} {A} {b} ral)
+
+-- lemma-14 : {n : ℕ} {A : Set} {b : Bin} → (ral : RAL A n b) → joinT Nil ral ≡ ral
+-- lemma-14 {n} {A} {b} ral = ?
+
+subst-app : ∀ {ℓ ℓ'} {A : Set ℓ} {B : A → Set ℓ'} {C : Set}
+            (f : ∀ {x} → B x → C) {x y : A} (eq : x ≡ y) (v : B x) →
+            f (subst B eq v) ≡ f v
+subst-app f refl v = refl
+
+credit-rtail-subst : ∀ {A : Set} {b' : Bin} (n : ℕ) (ral' : RAL A (n + 0) b') →
+  credit-rtail (subst (λ z → RAL A z b') (n+0≡n n) ral') ≡ credit-rtail ral'
+credit-rtail-subst n ral' = subst-app credit-rtail (n+0≡n n) ral'
+
+simpl-maybe : (b b' : Bin) → Bin
+simpl-maybe b b' with simpl b'
+... | End = simpl b
+... | _ = b
+
+simpl-maybe-End : (b : Bin) → simpl-maybe End b ≡ End
+simpl-maybe-End End = refl
+simpl-maybe-End (Zero b) with simpl (Zero b)
+... | End = refl
+... | Zero _ = refl
+... | One _ = refl
+simpl-maybe-End (One b) with simpl (One b)
+... | End = refl
+... | Zero _ = refl
+... | One _ = refl
+
+simpl-maybe-One : (b b' : Bin) → simpl-maybe b (One b') ≡ b
+simpl-maybe-One b b' with simpl (One b')
+... | w = refl
+
+lemma-15 : (b b' : Bin) → count-zeros (simpl-maybe b b') ≡ count-zeros (simpl-maybe (One b) b')
+lemma-15 b End = refl
+lemma-15 b (One b') = refl
+lemma-15 b (Zero b') with simpl b'
+... | End = refl
+... | Zero b'' = refl
+... | One b'' = refl
+
+++-End : (b : Bin) → b ++ End ≡ b
+++-End End = refl
+++-End (Zero b) = cong Zero (++-End b)
+++-End (One b) = cong One (++-End b)
+
+
+
+-- simpl-++ : (b b' : Bin) → simpl b' ≡ End → simpl (b ++ b') ≡ simpl b
+-- simpl-++ End End H = H
+-- simpl-++ End (Zero b') H = H
+-- simpl-++ (One b) End H = cong One (simpl-++ b End H)
+-- simpl-++ (One b) (Zero b') H = cong One (simpl-++ b (Zero b') H)
+-- simpl-++ (Zero b) End H rewrite ++-End b = refl
+-- simpl-++ (Zero b) (Zero b') H with simpl-Zero=NonZeroB-or-End b | simpl-Zero=NonZeroB-or-End (b ++ Zero b')
+-- ... | inj₁ (eq , nz) | inj₁ (eq' , nz') rewrite eq rewrite eq' = cong Zero (simpl-++ b (Zero b') H)
+-- ... | inj₁ (eq , nz) | inj₂ eq' rewrite eq rewrite eq' = {!   !}
+-- ... | inj₂ eq | inj₁ (eq' , nz') rewrite eq rewrite eq' = {!   !}
+-- ... | inj₂ eq | inj₂ eq' rewrite eq rewrite eq' = refl
+-- simpl-Zero=NonZeroB-or-End
+
+lemma-17 : (b b' : Bin) → simpl (b ++ One b') ≡ b ++ One (simpl b')
+lemma-17 End b' = refl
+lemma-17 (One b) b' = cong One (lemma-17 b b')
+lemma-17 (Zero b) b' with simpl-Zero=NonZeroB-or-End (b ++ One b')
+... | inj₁ (eq , nz) rewrite eq = cong Zero (lemma-17 b b')
+... | inj₂ eq = ⊥-elim (absurd (Zero b) b' eq)
+  where
+    absurd : (g g' : Bin) → simpl (g ++ One g') ≡ End → ⊥
+    absurd (Zero g) g' H = absurd g g' (simpl-zero=End (g ++ One g') H)
+
+lemma-17' : (b b' : Bin) → ⦃ nz : NonZeroB b' ⦄ → simpl (b ++ b') ≡ b ++ simpl b'
+lemma-17' End b' ⦃ nz ⦄ = refl
+lemma-17' (One b) b' ⦃ nz ⦄ = cong One (lemma-17' b b')
+lemma-17' (Zero b) b' ⦃ nz ⦄ with simpl-Zero=NonZeroB-or-End (b ++ b')
+... | inj₁ (eq , nz) rewrite eq = cong Zero (lemma-17' b b')
+... | inj₂ eq = ⊥-elim (absurd (Zero b) b' eq)
+  where
+    absurd : (g g' : Bin) → ⦃ nz' : NonZeroB g' ⦄ → simpl (g ++ g') ≡ End → ⊥
+    absurd End (Zero g') ⦃ there nz' ⦄ H = absurd End g' ⦃ nz' ⦄ (simpl-zero=End g' H)
+    absurd (Zero g) End ⦃ () ⦄ H
+    absurd (Zero g) g' ⦃ nz' ⦄ H = absurd g g' ⦃ nz' ⦄ (simpl-zero=End (g ++ g') H)
+
+-- simpl-zero=End : (b : Bin) → simpl (Zero b) ≡ End → simpl b ≡ End
+
+count-zeros-++ : (b b' : Bin) → count-zeros (b ++ b') ≡ count-zeros b + count-zeros b'
+count-zeros-++ End b' = refl
+count-zeros-++ (One b) b' = count-zeros-++ b b'
+count-zeros-++ (Zero b) b' = cong suc (count-zeros-++ b b')
+
+simpl-++ : (g g' : Bin) → simpl g' ≡ End → simpl (g ++ g') ≡ simpl g
+simpl-++ End g' H = H
+simpl-++ (One g) g' H = cong One (simpl-++ g g' H)
+simpl-++ (Zero g) g' H rewrite simpl-++ g g' H = refl
+
+lemma-16 : (b b' : Bin) → count-zeros (simpl (b ++ b')) ≡ count-zeros (simpl-maybe b b') + count-zeros (simpl b')
+lemma-16 b End rewrite ++-End b = +-comm 0 (count-zeros (simpl b))
+lemma-16 b (One b') rewrite simpl-maybe-One b b' rewrite lemma-17 b b' = count-zeros-++ b (One (simpl b'))
+lemma-16 b (Zero b') with simpl-Zero=NonZeroB-or-End b'
+... | inj₁ (eq , nz) rewrite eq rewrite lemma-17' b (Zero b') ⦃ there nz ⦄ rewrite NonZeroB⇒simpl-Zero-comm b' (there nz) = count-zeros-++ b (Zero (simpl b'))
+... | inj₂ eq rewrite eq rewrite simpl-++ b (Zero b') eq = +-comm 0 (count-zeros (simpl b))
+
+
+lemma-13 : {n : ℕ} {A : Set} {b b' : Bin} → (ral : RAL A n b) → (ral' : RAL A (n + blength b) b') → credit-rtail (joinT ral ral') ≡ count-zeros (simpl-maybe b b') + count-zeros (simpl b')
+lemma-13 {n} {A} {End} {b'} Nil ral' =
+  begin
+    credit-rtail (joinT Nil ral')
+  ≡⟨ credit-rtail-subst {A} {b'} n ral' ⟩
+    credit-rtail ral'
+  ≡⟨⟩
+    credit-rtail {n} {A} Nil + credit-rtail ral'
+  ≡⟨ cong (credit-rtail {n} {A} Nil +_) (lemma-1 {n + blength End} {A} {b'} ral') ⟩
+    credit-rtail {n} {A} Nil + count-zeros (simpl b')
+  ≡⟨ cong (_+ count-zeros (simpl b')) refl ⟩
+    count-zeros End + count-zeros (simpl b')
+  ≡⟨ cong (_+ count-zeros (simpl b')) (cong count-zeros (sym (simpl-maybe-End b'))) ⟩
+    count-zeros (simpl-maybe End b') + count-zeros (simpl b')
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+lemma-13 {n} {A} {One b} {b'} (Cons₁ x ral) ral' =
+  begin
+    credit-rtail (joinT (Cons₁ x ral) ral')
+  ≡⟨⟩
+    credit-rtail (joinT ral (subst (λ z → RAL A z b') (+-suc n (blength b)) ral'))
+  ≡⟨ lemma-13 {suc n} {A} {b} {b'} ral (subst (λ z → RAL A z b') (+-suc n (blength b)) ral') ⟩
+  --   count-zeros b + count-zeros (simpl b')
+    count-zeros (simpl-maybe b b') + count-zeros (simpl b')
+  ≡⟨ cong (_+ count-zeros (simpl b')) (lemma-15 b b') ⟩
+    count-zeros (simpl-maybe (One b) b') + count-zeros (simpl b')
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+lemma-13 {n} {A} {Zero b} {b'} (Cons₀ ral) ral' =
+  begin
+    credit-rtail (joinT (Cons₀ ral) ral')
+  ≡⟨⟩
+    credit-rtail (Cons₀ ((joinT ral (subst (λ z → RAL A z b') (+-suc n (blength b)) ral'))))
+  ≡⟨ lemma-1 {n} {A} {Zero (b ++ b')} (Cons₀ ((joinT ral (subst (λ z → RAL A z b') (+-suc n (blength b)) ral')))) ⟩
+    count-zeros (simpl (Zero (b ++ b')))
+  ≡⟨ lemma-16 (Zero b) b' ⟩
+    count-zeros (simpl-maybe (Zero b) b') + count-zeros (simpl b')
+  ∎
+  where open Relation.Binary.PropositionalEquality.≡-Reasoning
+
+lemma-18 : (b : Bin) → suc (count-zeros (simpl (Zero b))) ∸ count-zeros (simpl b) ≤ 2
+lemma-18 End = s≤s z≤n
+lemma-18 (One b) =
+  begin
+    suc (count-zeros (simpl (Zero (One b)))) ∸ count-zeros (simpl b)
+  ≡⟨⟩
+    2+ (count-zeros (simpl b)) ∸ count-zeros (simpl b)
+  ≡⟨ +-∸-assoc 2 (n≤n (count-zeros (simpl b))) ⟩
+    2+ ((count-zeros (simpl b)) ∸ count-zeros (simpl b))
+  ≡⟨ cong 2+ (n∸n≡0 (count-zeros (simpl b))) ⟩
+    2
+  ∎
+  where open Data.Nat.Properties.≤-Reasoning
+lemma-18 (Zero b) with simpl-Zero=NonZeroB-or-End b
+... | inj₁ (eq , nz) rewrite eq = helper (count-zeros (simpl b))
+  where
+    helper : (n : ℕ) → 2+ n ∸ n ≤ 2
+    helper n =
+      begin
+        2+ n ∸ n
+      ≡⟨ +-∸-assoc 2 (n≤n n) ⟩
+        2+ (n ∸ n)
+      ≡⟨ cong 2+ (n∸n≡0 n) ⟩
+        2
+      ∎
+      where open Data.Nat.Properties.≤-Reasoning
+... | inj₂ eq rewrite eq = s≤s z≤n
 
 amortized-cost-rtail : {n : ℕ} {A : Set} {b b' : Bin} {ral : RAL A n b} {ral' : RAL A 0 b'} → RTail ral ral' → ℕ
 amortized-cost-rtail {_} {_} {b} {b'} {ral} {ral'} g = cost-rtail g + credit-rtail {_} {_} {_} ral' ∸ credit-rtail {_} {_} {_} ral
@@ -370,48 +827,43 @@ amortized-cost-rtail-bound {n} {A} {Zero b} {_} {Cons₀ ral} {_} rtail-zero =
   begin
     amortized-cost-rtail {n} {A} {Zero b} {One (ones n ++ bdecr b)} {Cons₀ ral} {rtailT' ral} rtail-zero
   ≡⟨⟩
-    cost-rtail {n} {A} (rtail-zero {_} {_} {_} {ral}) + credit-rtail (rtailT' ral) ∸ credit-rtail (Cons₀ ral)
+    cost-rtail {n} {A} {Zero b} {One (ones n ++ bdecr b)} (rtail-zero {_} {_} {_} {ral}) + credit-rtail (rtailT' ral) ∸ credit-rtail (Cons₀ ral)
   ≡⟨⟩
-    cost-rtail {n} {A} (rtail-zero {_} {_} {_} {ral}) + credit-rtail (rtailT' ral) ∸ suc (credit-rtail ral)
-  ≡⟨⟩
-    suc (count-leading-zeros b) + credit-rtail (rtailT' ral) ∸ credit-rtail ral
-  ≡⟨ cong (suc (count-leading-zeros b + credit-rtail (rtailT' ral)) ∸_) (lemma-1 ral) ⟩
-    suc (count-leading-zeros b) + credit-rtail (rtailT' ral) ∸ count-leading-zeros b
-  ≡⟨ cong (_∸ count-leading-zeros b) (cong (suc (count-leading-zeros b) +_) (lemma-1 (rtailT' ral))) ⟩
-    suc (count-leading-zeros b) + 0 ∸ count-leading-zeros b
-  ≡⟨ cong (_∸ count-leading-zeros b) (cong suc (+-comm (count-leading-zeros b) 0)) ⟩
-    suc (count-leading-zeros b) ∸ count-leading-zeros b
-  ≡⟨ +-∸-assoc 1 {count-leading-zeros b} {count-leading-zeros b} (n≤n (count-leading-zeros b)) ⟩
-    suc (count-leading-zeros b ∸ count-leading-zeros b)
-  ≡⟨ cong suc (n∸n≡0 (count-leading-zeros b)) ⟩
-    1
-  ≤⟨ s≤s z≤n ⟩
+    suc (count-leading-zeros (simpl (Zero b))) + credit-rtail (rtailT' ral) ∸ credit-rtail (Cons₀ ral)
+  ≡⟨ cong (suc (count-leading-zeros (simpl (Zero b))) + credit-rtail (rtailT' ral) ∸_) (lemma-1 {n} {A} {Zero b} (Cons₀ ral)) ⟩
+    suc (count-leading-zeros (simpl (Zero b))) + credit-rtail (rtailT' ral) ∸ count-zeros (simpl (Zero b))
+  ≡⟨ cong (_∸ count-zeros (simpl (Zero b))) (cong (suc (count-leading-zeros (simpl (Zero b))) +_) (lemma-1 {0} {A} {ones (suc n) ++ bdecr b} (rtailT' ral))) ⟩
+    suc (count-leading-zeros (simpl (Zero b))) + count-zeros (simpl (ones (suc n) ++ bdecr b)) ∸ count-zeros (simpl (Zero b))
+  ≡⟨ cong (_∸ count-zeros (simpl (Zero b))) (cong (suc (count-leading-zeros (simpl (Zero b))) +_) (cong count-zeros (lemma-simpl-ones (suc n) (bdecr b)))) ⟩
+    suc (count-leading-zeros (simpl (Zero b))) + count-zeros (ones (suc n) ++ simpl (bdecr b)) ∸ count-zeros (simpl (Zero b))
+  ≡⟨ cong (_∸ count-zeros (simpl (Zero b))) (cong (suc (count-leading-zeros (simpl (Zero b))) +_) (lemma-9 (suc n) (simpl (bdecr b)))) ⟩
+    suc (count-leading-zeros (simpl (Zero b))) + count-zeros (simpl (bdecr b)) ∸ count-zeros (simpl (Zero b))
+  ≤⟨ lemma-4 b ⟩
     2
   ∎
   where open Data.Nat.Properties.≤-Reasoning
-amortized-cost-rtail-bound {zero} {A} {One b} {_} {Cons₁ t ral} {Cons₀ ral} rtail-one =
+amortized-cost-rtail-bound {n} {A} {One b} {_} {Cons₁ t ral} {_} rtail-one =
   begin
-    amortized-cost-rtail {0} {A} {One b} {ones 0 ++ bdecr (One b)} {Cons₁ t ral} {Cons₀ ral} rtail-one
+    amortized-cost-rtail {n} {A} {One b} {ones n ++ Zero b} {Cons₁ t ral} {joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))} rtail-one
   ≡⟨⟩
-    cost-rtail {zero} {A} (rtail-one {_} {_} {_} {t} {ral}) + credit-rtail (Cons₀ ral) ∸ credit-rtail (Cons₁ t ral)
-  ≡⟨ {!   !} ⟩
-    2
-  ∎
-  where open Data.Nat.Properties.≤-Reasoning
--- 0100 1001
--- 0100 1000
-amortized-cost-rtail-bound {suc n} {A} {One b} {_} {Cons₁ t ral} {_} rtail-one =
-  begin
-    amortized-cost-rtail {suc n} {A} {One b} {ones (suc n) ++ Zero b} {Cons₁ t ral} {joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))} rtail-one
+    cost-rtail {n} {A} {One b} {ones n ++ Zero b} {Cons₁ t ral} {_} rtail-one + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail (Cons₁ t ral)
   ≡⟨⟩
-    cost-rtail {suc n} {A} (rtail-one {_} {_} {_} {t} {ral}) + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail (Cons₁ t ral)
+    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail (Cons₁ t ral)
   ≡⟨⟩
-    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail (Cons₁ t ral)
-  ≡⟨⟩
-    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ 0
-  ≡⟨ cong suc (lemma-5 (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones (suc n)) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral)))) ⟩
-    1 + 0 ∸ 0
-  ≤⟨ s≤s z≤n ⟩
+    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ credit-rtail ral
+  ≡⟨ cong (1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸_) (lemma-1 ral) ⟩
+    1 + credit-rtail (joinT (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral))) ∸ count-zeros (simpl b)
+  ≡⟨ cong (_∸ count-zeros (simpl b)) (cong suc (lemma-13 {0} {A} {ones n} {Zero b} (subst (RAL A 0) (toBin-pred-pow2≡ones n) (tailT t)) (subst (λ z → RAL A z (Zero b)) (sym len-ones) (Cons₀ ral)))) ⟩
+    -- suc (count-zeros (ones n) + count-zeros (simpl (Zero b))) ∸ count-zeros (simpl b)
+    suc (count-zeros (simpl-maybe (ones n) (Zero b)) + count-zeros (simpl (Zero b))) ∸ count-zeros (simpl b)
+  -- ≡⟨ {!  lemma-16 (ones n) (Zero b) !} ⟩
+  ≡⟨ cong (_∸ count-zeros (simpl b)) (cong suc (sym (lemma-16 (ones n) (Zero b)))) ⟩
+    suc (count-zeros (simpl (ones n ++ Zero b))) ∸ count-zeros (simpl b)
+  ≡⟨ cong (_∸ count-zeros (simpl b)) (cong suc (cong count-zeros (lemma-simpl-ones n (Zero b)))) ⟩
+    suc (count-zeros (ones n ++ simpl (Zero b))) ∸ count-zeros (simpl b)
+  ≡⟨ cong (_∸ count-zeros (simpl b)) (cong suc (lemma-9 n (simpl (Zero b)))) ⟩
+    suc (count-zeros (simpl (Zero b))) ∸ count-zeros (simpl b)
+  ≤⟨ lemma-18 b ⟩
     2
   ∎
   where open Data.Nat.Properties.≤-Reasoning
