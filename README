@@ -1,0 +1,10 @@
+# Amortized Complexity of Succ/Pred/Cons/Tail Operations on Several Datatypes
+
+We present proofs of constant amortized complexity for computing the successor/ predecessor of binary numbers. (`Bin.agda`)
+We then show that these proofs translate directly to cons and tail operations on binary random access lists (RALs). (`BRALs.agda`, `BRAL_Cons.agda`, `BRAL_Tail.agda`)
+We also show that lookup on RALs has a worst-case complexity logarithmic in the input length. (`BRAL_Lookup.agda`)
+Next, we provide proof that any sequence of increments/ decrements on binary counters, as well as doubly lazy binary counters, is amortized constant. (`Counter.agda`, `LazyCounter.agda`, `LazyCounterBound.agda`)
+Finally, `Helpers.agda` contains a set of helper functions and lemmas that were grouped to keep the other files clean.
+
+Each document contains explanations and comments. However, there is a lot of code.
+Therefore, important lemmas and theorems are all marked with "LEMMA" and "THEOREM".
